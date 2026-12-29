@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reserva de vuelo</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 20px; font-family: Arial, sans-serif; background: #f5f5f5; }
+    .contenedor { max-width: 500px; margin: 0 auto; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+    h1 { text-align: center; margin: 0 0 25px 0; font-size: 24px; }
+    label { display: block; margin-top: 15px; margin-bottom: 6px; font-weight: bold; }
+    input, select { width: 100%; padding: 13px; font-size: 17px; border: 1px solid #ccc; border-radius: 7px; background: white; }
+    .fila { display: flex; gap: 10px; }
+    .fila > div { flex: 1; min-width: 0; }
+    input[type=date], input[type=time] { min-width: 0; }
+    .resumen { margin-top: 15px; padding: 12px; background: #f0f0f0; border-radius: 8px; font-size: 16px; }
+    .resumen b { font-size: 18px; }
+    .botones { display: flex; gap: 10px; margin-top: 25px; }
+    button, .boton { flex: 1; padding: 15px; font-size: 17px; font-weight: bold; border: none; border-radius: 8px; cursor: pointer; text-align: center; text-decoration: none; }
+    #btnGenerar { background: #198754; color: white; }
+    #btnLimpiar { background: #ddd; color: #222; }
+    .wa { display: block; background: #25d366; color: white; margin-top: 12px; }
+    .copiar { display: block; width: 100%; background: #e9ecef; color: #222; margin-top: 8px; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    #resultado { display: none; margin-top: 20px; padding: 15px; border-radius: 8px; text-align: center; font-weight: bold; white-space: pre-wrap; }
+    .exito { display: block !important; background: #d1e7dd; color: #0f5132; }
+    .error { display: block !important; background: #f8d7da; color: #842029; }
+    .chico { font-weight: normal; font-size: 14px; color: #555; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <div class="contenedor">
+    <h1>Reserva de vuelo</h1>
+
+    <label for="nombre">Nombre</label>
+    <input type="text" id="nombre" autocomplete="name">
+
+    <label for="telefono">Teléfono</label>
+    <input type="tel" id="telefono" inputmode="numeric" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
+
+    <label for="dni">CUIT/DNI</label>
+    <input type="text" id="dni" inputmode="numeric" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
+
+    <label for="tipo">Tipo de paseo</label>
+    <select id="tipo" onchange="actualizarResumen()"><option value="">Cargando…</option></select>
+
+    <label for="senia">Seña (transferencia)</label>
+    <input type="number" id="senia" inputmode="numeric" oninput="actualizarResumen()">
+    <div class="chico">Si pagó el total, poné el precio completo.</div>
+
+    <div class="fila">
+      <div>
+        <label for="fecha">Fecha</label>
+        <input type="date" id="fecha">
+      </div>
+      <div>
+        <label for="hora">Hora</label>
+        <input type="time" id="hora">
+      </div>
+    </div>
+
+    <label for="cantidad">Cantidad de personas</label>
+    <select id="cantidad"></select>
+
+    <div class="resumen" id="resumen"></div>
+
+    <div class="botones">
+      <button id="btnGenerar" onclick="generarReserva()">Generar reserva</button>
+      <button id="btnLimpiar" onclick="limpiar()">Limpiar</button>
+    </div>
+
+    <div id="resultado"></div>
+    <div id="acciones"></div>
+  </div>
+
+  <script>
+    // URL de la aplicación web del script de la planilla Vuelos (termina en /exec)
+    const URL_SERVICIO = "https://script.google.com/macros/s/AKfycby7wx1rWOMSITyGrbkd6aFdHfdQix5Vb6bbw7AZtRHtREpnK2V-pKcF4kSVczbjpqAk/exec";
+
+    let paseos = [];
+    const $ = (id) => document.getElementById(id);
+    const pesos = (n) => "$" + Math.round(n).toLocaleString("es-AR");
+
+    async function cargarPaseos() {
+      try {
+        const r = await fetch(URL_SERVICIO + "?accion=paseos");
+        const d = await r.json();
+        if (!d.ok) throw new Error(d.error || "Error");
+        paseos = d.paseos;
+        $("tipo").innerHTML = paseos.map(p => `<option value="${p.nombre}">${p.nombre} · ${pesos(p.precio)}</option>`).join("");
+        const max = d.maxPasajeros || 3;
+        $("cantidad").innerHTML = Array.from({ length: max }, (_, i) => `<option>${i + 1}</option>`).join("");
+        if (!$("senia").value && paseos[0]) $("senia").value = paseos[0].precio;
+        actualizarResumen();
+      } catch (e) {
+        $("tipo").innerHTML = '<option value="">No se pudieron cargar los paseos</option>';
+      }
+    }
+
+    function paseoActual() { return paseos.find(p => p.nombre === $("tipo").value); }
+
+    function actualizarResumen() {
+      const p = paseoActual();
+      if (!p) { $("resumen").textContent = ""; return; }
+      const senia = Number($("senia").value || 0);
+      const saldo = p.precio - senia;
+      $("resumen").innerHTML = `Precio: <b>${pesos(p.precio)}</b> · Falta pagar: <b>${pesos(Math.max(saldo, 0))}</b>` +
+        (saldo < 0 ? '<br><span style="color:#842029">La seña es mayor que el precio</span>' : "");
+    }
+
+    async function generarReserva() {
+      const datos = {
+        accion: "reservar",
+        nombre: $("nombre").value.trim(),
+        telefono: $("telefono").value.trim(),
+        dni: $("dni").value.trim(),
+        tipo: $("tipo").value,
+        senia: $("senia").value,
+        fecha: $("fecha").value,
+        hora: $("hora").value,
+        cantidad: $("cantidad").value
+      };
+      const res = $("resultado");
+      $("acciones").innerHTML = "";
+
+      if (!datos.nombre || !datos.telefono || !datos.dni || !datos.tipo || !datos.fecha || !datos.hora) {
+        res.className = "error";
+        res.textContent = "Completá nombre, teléfono, DNI, tipo de paseo, fecha y hora.";
+        return;
+      }
+      res.className = "";
+      res.style.display = "block";
+      res.textContent = "Generando reserva...";
+      $("btnGenerar").disabled = true;
+
+      try {
+        const r = await fetch(URL_SERVICIO + "?" + new URLSearchParams(datos).toString());
+        if (!r.ok) throw new Error("Error HTTP " + r.status);
+        const d = await r.json();
+        if (!d.ok) {
+          res.className = "error";
+          res.textContent = "No se pudo generar la reserva:\n" + (d.error || "Error desconocido");
+          $("btnGenerar").disabled = false;
+          return;
+        }
+        res.className = "exito";
+        res.textContent = `✓ Reserva ${d.vuelo} generada\n${d.paseo} · Falta pagar ${pesos(d.saldo)}` +
+          (d.aviso ? "\n⚠️ " + d.aviso : "");
+        $("acciones").innerHTML =
+          `<a class="boton wa" href="${d.whatsapp}" target="_blank">Mandar check-in por WhatsApp</a>` +
+          `<button class="boton copiar" onclick="navigator.clipboard.writeText('${d.checkin}');this.textContent='Link copiado'">Copiar link de check-in</button>`;
+      } catch (e) {
+        res.className = "error";
+        res.textContent = "No se pudo conectar con el servicio.\n\n" + e.message;
+        $("btnGenerar").disabled = false;
+      }
+    }
+
+    function limpiar() {
+      ["nombre", "telefono", "dni", "fecha", "hora"].forEach(id => $(id).value = "");
+      $("cantidad").value = "1";
+      if (paseos[0]) { $("tipo").value = paseos[0].nombre; $("senia").value = paseos[0].precio; }
+      $("resultado").className = ""; $("resultado").style.display = "none"; $("resultado").textContent = "";
+      $("acciones").innerHTML = "";
+      $("btnGenerar").disabled = false;
+      actualizarResumen();
+      $("nombre").focus();
+    }
+
+    cargarPaseos();
+  </script>
+</body>
+</html>
