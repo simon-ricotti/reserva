@@ -22,6 +22,9 @@
     .exito { display: block !important; background: #d1e7dd; color: #0f5132; }
     .error { display: block !important; background: #f8d7da; color: #842029; }
     .oculto { display: none; }
+    .condiciones { margin-top: 20px; border: 1px solid #e6dfe6; border-radius: 10px; padding: 12px 14px; max-height: 220px; overflow-y: auto; font-size: 14px; line-height: 1.45; white-space: pre-line; background: #fbf8fb; }
+    .acepto { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; font-weight: bold; font-size: 15px; }
+    .acepto input { width: 22px; height: 22px; flex: none; margin-top: 1px; accent-color: #701968; }
   </style>
 </head>
 <body>
@@ -50,6 +53,15 @@
       <label for="email">Email</label>
       <input type="email" id="email" autocomplete="email" required>
 
+      <div id="bloqueCondiciones" class="oculto">
+        <label>Condiciones del vuelo</label>
+        <div id="condiciones" class="condiciones"></div>
+        <label class="acepto" for="acepta">
+          <input type="checkbox" id="acepta">
+          <span>Leí y acepto las condiciones del vuelo</span>
+        </label>
+      </div>
+
       <button id="btnEnviar" type="submit">Confirmar mis datos</button>
     </form>
 
@@ -64,6 +76,14 @@
     const $ = (id) => document.getElementById(id);
     const vueloLink = new URLSearchParams(location.search).get("v") || "";
     let vueloActual = null;
+    let hayCondiciones = false;
+
+    function mostrarCondiciones(texto) {
+      hayCondiciones = !!(texto && texto.trim());
+      if (!hayCondiciones) return;
+      $("condiciones").textContent = texto;
+      $("bloqueCondiciones").classList.remove("oculto");
+    }
 
     function textoVuelo(v) {
       return `<b>${v.paseo}</b> · ${v.fecha} a las ${v.hora}<br>Pasajeros cargados: <b>${v.cargados} de ${v.cantidad}</b>`;
@@ -80,12 +100,14 @@
         if (vueloLink) {
           const d = await api({ accion: "vuelo", v: vueloLink });
           if (!d.ok) throw new Error(d.error);
+          mostrarCondiciones(d.disclaimer);
           vueloActual = d.vuelo;
           $("infoVuelo").innerHTML = textoVuelo(vueloActual);
           return;
         }
         const d = await api({ accion: "vuelosHoy" });
         if (!d.ok) throw new Error(d.error);
+        mostrarCondiciones(d.disclaimer);
         if (d.vuelos.length === 1) {
           vueloActual = d.vuelos[0];
           $("infoVuelo").innerHTML = textoVuelo(vueloActual);
@@ -110,8 +132,13 @@
         nombre: $("nombre").value.trim(),
         dni: $("dni").value.trim(),
         domicilio: $("domicilio").value.trim(),
-        email: $("email").value.trim()
+        email: $("email").value.trim(),
+        acepta: $("acepta").checked ? "1" : ""
       };
+      if (hayCondiciones && !$("acepta").checked) {
+        res.className = "error"; res.textContent = "Para volar tenés que leer y aceptar las condiciones.";
+        return;
+      }
       if (vueloActual) {
         datos.v = vueloActual.id;
       } else if (!$("elegirVuelo").classList.contains("oculto")) {
@@ -146,6 +173,7 @@
 
     function otro() {
       ["nombre", "dni", "domicilio", "email"].forEach(id => $(id).value = "");
+      $("acepta").checked = false;   // cada pasajero acepta por sí mismo
       $("form").classList.remove("oculto");
       $("btnOtro").classList.add("oculto");
       $("btnEnviar").disabled = false;
