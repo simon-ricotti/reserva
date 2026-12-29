@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Check-in · Vuelo por Rosario</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 20px; font-family: Arial, sans-serif; background: #f6ecf5; color: #1e1a1f; }
+    .contenedor { max-width: 500px; margin: 0 auto; background: white; padding: 22px; border-radius: 14px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+    h1 { text-align: center; margin: 0 0 6px 0; font-size: 24px; color: #701968; }
+    .sub { text-align: center; margin: 0 0 18px 0; color: #6b6470; font-size: 15px; }
+    .vuelo { background: #f6ecf5; border-radius: 10px; padding: 12px 14px; font-size: 15px; line-height: 1.5; margin-bottom: 6px; }
+    .vuelo b { color: #701968; }
+    label { display: block; margin-top: 15px; margin-bottom: 6px; font-weight: bold; }
+    input, select { width: 100%; padding: 13px; font-size: 17px; border: 1px solid #ccc; border-radius: 8px; background: white; }
+    .chico { font-size: 13px; color: #6b6470; margin-top: 4px; }
+    button { width: 100%; margin-top: 22px; padding: 15px; font-size: 17px; font-weight: bold; border: none; border-radius: 999px; cursor: pointer; background: #701968; color: white; }
+    button.secundario { background: #e9dfe8; color: #701968; margin-top: 10px; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    #resultado { display: none; margin-top: 18px; padding: 15px; border-radius: 10px; text-align: center; font-weight: bold; white-space: pre-wrap; }
+    .exito { display: block !important; background: #d1e7dd; color: #0f5132; }
+    .error { display: block !important; background: #f8d7da; color: #842029; }
+    .oculto { display: none; }
+  </style>
+</head>
+<body>
+  <div class="contenedor">
+    <h1>Check-in de pasajeros</h1>
+    <p class="sub">Cada pasajero completa sus datos antes de volar</p>
+
+    <div id="infoVuelo" class="vuelo">Cargando…</div>
+
+    <div id="elegirVuelo" class="oculto">
+      <label for="vuelo">¿En qué vuelo vas?</label>
+      <select id="vuelo"></select>
+    </div>
+
+    <form id="form" onsubmit="event.preventDefault(); enviar();">
+      <label for="nombre">Nombre y apellido</label>
+      <input type="text" id="nombre" autocomplete="name" required>
+
+      <label for="dni">DNI o pasaporte</label>
+      <input type="text" id="dni" autocomplete="off" required>
+      <div class="chico">Sin puntos ni guiones</div>
+
+      <label for="domicilio">Domicilio</label>
+      <input type="text" id="domicilio" autocomplete="street-address" placeholder="Calle, número, ciudad" required>
+
+      <label for="email">Email</label>
+      <input type="email" id="email" autocomplete="email" required>
+
+      <button id="btnEnviar" type="submit">Confirmar mis datos</button>
+    </form>
+
+    <div id="resultado"></div>
+    <button id="btnOtro" class="secundario oculto" onclick="otro()">Cargar otro pasajero</button>
+  </div>
+
+  <script>
+    // URL de la aplicación web del script de la planilla Vuelos (la misma que en reservaVuelo.html)
+    const URL_SERVICIO = "https://script.google.com/macros/s/AKfycby7wx1rWOMSITyGrbkd6aFdHfdQix5Vb6bbw7AZtRHtREpnK2V-pKcF4kSVczbjpqAk/exec";
+
+    const $ = (id) => document.getElementById(id);
+    const vueloLink = new URLSearchParams(location.search).get("v") || "";
+    let vueloActual = null;
+
+    function textoVuelo(v) {
+      return `<b>${v.paseo}</b> · ${v.fecha} a las ${v.hora}<br>Pasajeros cargados: <b>${v.cargados} de ${v.cantidad}</b>`;
+    }
+
+    async function api(params) {
+      const r = await fetch(URL_SERVICIO + "?" + new URLSearchParams(params).toString());
+      if (!r.ok) throw new Error("Error HTTP " + r.status);
+      return r.json();
+    }
+
+    async function iniciar() {
+      try {
+        if (vueloLink) {
+          const d = await api({ accion: "vuelo", v: vueloLink });
+          if (!d.ok) throw new Error(d.error);
+          vueloActual = d.vuelo;
+          $("infoVuelo").innerHTML = textoVuelo(vueloActual);
+          return;
+        }
+        const d = await api({ accion: "vuelosHoy" });
+        if (!d.ok) throw new Error(d.error);
+        if (d.vuelos.length === 1) {
+          vueloActual = d.vuelos[0];
+          $("infoVuelo").innerHTML = textoVuelo(vueloActual);
+        } else if (d.vuelos.length > 1) {
+          $("infoVuelo").classList.add("oculto");
+          $("elegirVuelo").classList.remove("oculto");
+          $("vuelo").innerHTML = '<option value="">Elegí el horario</option>' +
+            d.vuelos.map(v => `<option value="${v.id}">${v.hora} · ${v.paseo}</option>`).join("") +
+            '<option value="NOSE">No sé</option>';
+        } else {
+          $("infoVuelo").textContent = "Completá tus datos y avisá en el mostrador.";
+        }
+      } catch (e) {
+        $("infoVuelo").textContent = "No pudimos cargar los datos del vuelo: " + e.message;
+      }
+    }
+
+    async function enviar() {
+      const res = $("resultado");
+      const datos = {
+        accion: "checkin",
+        nombre: $("nombre").value.trim(),
+        dni: $("dni").value.trim(),
+        domicilio: $("domicilio").value.trim(),
+        email: $("email").value.trim()
+      };
+      if (vueloActual) {
+        datos.v = vueloActual.id;
+      } else if (!$("elegirVuelo").classList.contains("oculto")) {
+        const elegido = $("vuelo").value;
+        if (!elegido) { res.className = "error"; res.textContent = "Elegí en qué vuelo vas (o \"No sé\")."; return; }
+        if (elegido !== "NOSE") datos.v = elegido;
+      }
+
+      res.className = ""; res.style.display = "block"; res.textContent = "Enviando…";
+      $("btnEnviar").disabled = true;
+      try {
+        const d = await api(datos);
+        if (!d.ok) throw new Error(d.error || "Error desconocido");
+        const nombre = datos.nombre.split(" ")[0];
+        res.className = "exito";
+        if (d.sinVuelo) {
+          res.textContent = `¡Listo, ${nombre}! Tus datos quedaron cargados.\nAvisá en el mostrador para que te asignen el vuelo.`;
+        } else {
+          res.textContent = (d.actualizado ? `¡Listo, ${nombre}! Actualizamos tus datos.` : `¡Listo, ${nombre}! Ya estás en el vuelo.`) +
+            `\nPasajeros cargados: ${d.cargados} de ${d.cantidad}`;
+          if (vueloActual) { vueloActual.cargados = d.cargados; $("infoVuelo").innerHTML = textoVuelo(vueloActual); }
+        }
+        $("form").classList.add("oculto");
+        $("elegirVuelo").classList.add("oculto");
+        if (!d.cantidad || d.cargados < d.cantidad) $("btnOtro").classList.remove("oculto");
+      } catch (e) {
+        res.className = "error";
+        res.textContent = e.message;
+        $("btnEnviar").disabled = false;
+      }
+    }
+
+    function otro() {
+      ["nombre", "dni", "domicilio", "email"].forEach(id => $(id).value = "");
+      $("form").classList.remove("oculto");
+      $("btnOtro").classList.add("oculto");
+      $("btnEnviar").disabled = false;
+      $("resultado").className = ""; $("resultado").style.display = "none";
+      if (!vueloActual && $("vuelo").options.length) $("elegirVuelo").classList.remove("oculto");
+      $("nombre").focus();
+    }
+
+    iniciar();
+  </script>
+</body>
+</html>
