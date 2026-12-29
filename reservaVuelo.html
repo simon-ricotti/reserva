@@ -10,6 +10,8 @@
     .contenedor { max-width: 500px; margin: 0 auto; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
     h1 { text-align: center; margin: 0 0 25px 0; font-size: 24px; }
     label { display: block; margin-top: 15px; margin-bottom: 6px; font-weight: bold; }
+    label.chk { font-weight: normal; display: flex; gap: 8px; align-items: flex-start; }
+    label.chk input { width: auto; margin-top: 3px; }
     input, select { width: 100%; padding: 13px; font-size: 17px; border: 1px solid #ccc; border-radius: 7px; background: white; }
     .fila { display: flex; gap: 10px; }
     .fila > div { flex: 1; min-width: 0; }
@@ -62,6 +64,8 @@
 
     <label for="cantidad">Cantidad de personas</label>
     <select id="cantidad"></select>
+
+    <label class="chk"><input type="checkbox" id="soloVuelos"> Ya registrada a mano (no cargar caja, factura ni calendario)</label>
 
     <div class="resumen" id="resumen"></div>
 
@@ -119,7 +123,8 @@
         senia: $("senia").value,
         fecha: $("fecha").value,
         hora: $("hora").value,
-        cantidad: $("cantidad").value
+        cantidad: $("cantidad").value,
+        soloVuelos: $("soloVuelos").checked ? "1" : ""
       };
       const res = $("resultado");
       $("acciones").innerHTML = "";
@@ -160,6 +165,7 @@
     function limpiar() {
       ["nombre", "telefono", "dni", "fecha", "hora"].forEach(id => $(id).value = "");
       $("cantidad").value = "1";
+      $("soloVuelos").checked = false;
       if (paseos[0]) { $("tipo").value = paseos[0].nombre; $("senia").value = paseos[0].precio; }
       $("resultado").className = ""; $("resultado").style.display = "none"; $("resultado").textContent = "";
       $("acciones").innerHTML = "";
